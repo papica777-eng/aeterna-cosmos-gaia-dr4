@@ -309,6 +309,61 @@
   }
 }
 
+// Floating Star Hover Reticle
+.star-hover-reticle {
+  @include glass-panel;
+  position: fixed;
+  z-index: $z-hud;
+  pointer-events: none;
+  padding: 0.36rem 0.62rem;
+  border-radius: $radius-sm;
+  border-color: $border-cyan;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+
+  strong {
+    font-family: $font-mono;
+    font-size: 0.72rem;
+    color: $accent-gold-bright;
+  }
+
+  span {
+    font-family: $font-mono;
+    font-size: 0.64rem;
+    color: $accent-cyan;
+  }
+}
+
+// Continuous Viral Mega-Zoom Scrubber Bar
+.megazoom-bar {
+  @include glass-panel;
+  position: fixed;
+  bottom: 4.15rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: $z-hud;
+  width: min(560px, calc(100vw - 2rem));
+  padding: 0.35rem 0.85rem;
+  border-radius: $radius-pill;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+
+  .mz-label {
+    font-family: $font-mono;
+    font-size: 0.68rem;
+    color: $accent-gold-bright;
+    white-space: nowrap;
+  }
+
+  input[type='range'] {
+    flex: 1;
+    accent-color: $accent-cyan;
+    cursor: pointer;
+  }
+}
+
 // Bottom Cinematic Voyage Dock
 .voyage-dock {
   @include glass-panel;

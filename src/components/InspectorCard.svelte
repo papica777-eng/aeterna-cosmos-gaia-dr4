@@ -3,17 +3,24 @@
   import type { Lang } from '../data/i18n';
   import { I18N } from '../data/i18n';
   import { wasmBridge } from '../engine/wasmBridge';
+  import type { MaterializedPlanetInfo } from '../engine/ProceduralStarSystem';
 
   let {
     waypoint,
     lang,
     selectedName,
     selectedMeta,
+    systemPlanets,
+    onFocusStar,
+    onFocusPlanet,
   }: {
     waypoint: CosmicWaypoint;
     lang: Lang;
     selectedName: string | null;
     selectedMeta: { bpRp?: number; absMg?: number; distPc?: number; spectral?: string } | null;
+    systemPlanets: MaterializedPlanetInfo[];
+    onFocusStar: () => void;
+    onFocusPlanet: (idx: number) => void;
   } = $props();
 
   let massBillions = $state(66.0);
@@ -48,6 +55,22 @@
 
   {#if !selectedName}
     <p class="ins-desc">{lang === 'en' ? waypoint.descriptionEn : waypoint.descriptionBg}</p>
+  {/if}
+
+  {#if systemPlanets.length > 0 && !isTon}
+    <div style="margin-bottom:0.65rem;">
+      <div class="m-label" style="margin-bottom:0.3rem; font-size:0.64rem; color:#e8c170; font-family:'JetBrains Mono',monospace;">
+        {lang === 'en' ? '3D SYSTEM EXPLORER (CLICK TO ORBIT)' : '3D СИСТЕМА (КЛИКНИ ЗА ОРБИТА)'}
+      </div>
+      <div class="pill-row">
+        <button type="button" class="mini-pill active" onclick={onFocusStar}>☀ Star</button>
+        {#each systemPlanets as pl}
+          <button type="button" class="mini-pill" onclick={() => onFocusPlanet(pl.index)}>
+            🪐 {pl.name} · {pl.archetypeName.split(' ')[0]}
+          </button>
+        {/each}
+      </div>
+    </div>
   {/if}
 
   {#if isTon}
@@ -146,4 +169,3 @@
     </div>
   {/if}
 </aside>
-
