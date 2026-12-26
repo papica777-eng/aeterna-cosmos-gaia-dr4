@@ -1,0 +1,512 @@
+@use 'tokens' as *;
+@use 'mixins' as *;
+
+.cosmos-root {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: $bg-void;
+  user-select: none;
+}
+
+.cosmos-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: $z-canvas;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+// Top Observatory Header
+.hud-top {
+  position: fixed;
+  top: 0.85rem;
+  left: 1rem;
+  right: 1rem;
+  z-index: $z-hud;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.brand-pill {
+  @include glass-panel;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.5rem 1rem;
+  border-radius: $radius-pill;
+
+  .brand-orb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle, $accent-gold-bright, $accent-cyan);
+    box-shadow: 0 0 12px $accent-gold;
+  }
+
+  .brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+
+    strong {
+      font-family: $font-display;
+      font-size: 0.9rem;
+      letter-spacing: 0.14em;
+      color: $accent-gold-bright;
+    }
+
+    span {
+      font-family: $font-mono;
+      font-size: 0.66rem;
+      color: $text-secondary;
+    }
+  }
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.hud-btn {
+  @include pill-btn;
+}
+
+.mini-pill {
+  @include pill-btn;
+  padding: 0.3rem 0.58rem;
+  font-size: 0.69rem;
+}
+
+.hud-btn-gold {
+  @include pill-btn;
+  border-color: rgba(232, 193, 112, 0.55);
+  background: linear-gradient(135deg, rgba(232, 193, 112, 0.22), rgba(56, 189, 248, 0.12));
+  color: $accent-gold-bright;
+}
+
+.telemetry-chip {
+  @include glass-panel;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.44rem 0.85rem;
+  border-radius: $radius-pill;
+  font-family: $font-mono;
+  font-size: 0.72rem;
+  color: $text-secondary;
+
+  b {
+    color: $accent-cyan;
+    font-weight: 600;
+  }
+
+  .sep {
+    opacity: 0.35;
+  }
+}
+
+// Left Inspector Card
+.inspector-card {
+  @include glass-panel;
+  position: fixed;
+  top: 4.8rem;
+  left: 1rem;
+  z-index: $z-hud;
+  width: min(350px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 11.5rem);
+  overflow-y: auto;
+  @include custom-scroll;
+  padding: 1rem 1.1rem;
+  border-radius: $radius-lg;
+
+  .ins-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.55rem;
+
+    .ins-badge {
+      display: inline-block;
+      font-family: $font-mono;
+      font-size: 0.64rem;
+      letter-spacing: 0.1em;
+      padding: 0.16rem 0.48rem;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      color: $accent-cyan;
+      border: 1px solid $border-cyan;
+      margin-bottom: 0.3rem;
+    }
+
+    h2 {
+      font-family: $font-display;
+      font-size: 1.05rem;
+      color: $text-primary;
+      letter-spacing: 0.04em;
+    }
+
+    .ins-sub {
+      font-size: 0.76rem;
+      color: $accent-gold;
+      margin-top: 0.12rem;
+    }
+  }
+
+  .ins-desc {
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: $text-secondary;
+    margin-bottom: 0.75rem;
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.45rem;
+  }
+
+  .metric-box {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: $radius-sm;
+    padding: 0.45rem 0.55rem;
+
+    .m-label {
+      font-size: 0.63rem;
+      color: $text-muted;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .m-val {
+      font-family: $font-mono;
+      font-size: 0.78rem;
+      color: $text-primary;
+      margin-top: 0.15rem;
+      font-weight: 600;
+    }
+  }
+}
+
+// Right Observatory Control Drawer
+.control-drawer {
+  @include glass-panel;
+  position: fixed;
+  top: 4.8rem;
+  right: 1rem;
+  z-index: $z-drawer;
+  width: min(330px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 11.5rem);
+  overflow-y: auto;
+  @include custom-scroll;
+  padding: 0.95rem 1rem;
+  border-radius: $radius-lg;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+
+  .drawer-sec {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    padding-bottom: 0.75rem;
+
+    &:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    h3 {
+      font-family: $font-mono;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: $accent-gold;
+      margin-bottom: 0.5rem;
+    }
+  }
+
+  .row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.76rem;
+    color: $text-secondary;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .mini-pill {
+    @include pill-btn;
+    padding: 0.3rem 0.58rem;
+    font-size: 0.69rem;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.28rem 0;
+    font-size: 0.77rem;
+    color: $text-primary;
+    cursor: pointer;
+
+    input[type='checkbox'] {
+      accent-color: $accent-gold;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+  }
+
+  input[type='range'] {
+    width: 100%;
+    accent-color: $accent-gold;
+    cursor: pointer;
+  }
+}
+
+.hr-canvas-wrap {
+  position: relative;
+  border-radius: $radius-sm;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #03060f;
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .hr-caption {
+    font-family: $font-mono;
+    font-size: 0.62rem;
+    color: $text-muted;
+    padding: 0.3rem 0.45rem;
+    background: rgba(2, 4, 10, 0.85);
+  }
+}
+
+// Bottom Cinematic Voyage Dock
+.voyage-dock {
+  @include glass-panel;
+  position: fixed;
+  bottom: 0.9rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: $z-hud;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.45rem 0.6rem;
+  border-radius: $radius-pill;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-x: auto;
+  @include custom-scroll;
+
+  .wp-btn {
+    @include pill-btn;
+    padding: 0.38rem 0.72rem;
+    font-size: 0.72rem;
+
+    .wp-num {
+      font-family: $font-mono;
+      font-size: 0.64rem;
+      color: $accent-cyan;
+      opacity: 0.85;
+    }
+  }
+}
+
+// Floating Unhide HUD button
+.hud-restore-btn {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  z-index: $z-hud;
+  @include pill-btn;
+}
+
+// Search & Provenance Modals
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: $z-modal;
+  background: rgba(2, 4, 10, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.modal-card {
+  @include glass-panel;
+  background: $bg-panel-solid;
+  width: min(580px, 100%);
+  max-height: 82dvh;
+  overflow-y: auto;
+  @include custom-scroll;
+  border-radius: $radius-lg;
+  padding: 1.25rem 1.4rem;
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.85rem;
+
+    h2 {
+      font-family: $font-display;
+      font-size: 1.1rem;
+      color: $accent-gold-bright;
+      letter-spacing: 0.06em;
+    }
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 0.7rem 0.9rem;
+    border-radius: $radius-md;
+    border: 1px solid $border-cyan;
+    background: rgba(2, 4, 10, 0.85);
+    color: $text-primary;
+    font-family: $font-ui;
+    font-size: 0.88rem;
+    outline: none;
+    margin-bottom: 0.75rem;
+
+    &:focus {
+      border-color: $accent-gold;
+    }
+  }
+
+  .search-results {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 48dvh;
+    overflow-y: auto;
+    @include custom-scroll;
+  }
+
+  .search-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.52rem 0.75rem;
+    border-radius: $radius-sm;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.03);
+    color: $text-primary;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+
+    &:hover {
+      border-color: $accent-gold;
+      background: rgba(232, 193, 112, 0.12);
+    }
+
+    .si-meta {
+      font-family: $font-mono;
+      font-size: 0.7rem;
+      color: $accent-cyan;
+    }
+  }
+
+  .doi-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    font-size: 0.8rem;
+    color: $text-secondary;
+
+    a {
+      color: $accent-cyan;
+      text-decoration: none;
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}
+
+// Boot Curtain
+.boot-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: $z-boot;
+  background: radial-gradient(circle at 50% 45%, #0a1428 0%, #02040a 72%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  transition: opacity 0.6s ease, visibility 0.6s ease;
+
+  &.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  h1 {
+    font-family: $font-display;
+    font-size: clamp(1.4rem, 3vw, 2.2rem);
+    letter-spacing: 0.22em;
+    color: $accent-gold-bright;
+  }
+
+  p {
+    font-family: $font-mono;
+    font-size: 0.78rem;
+    color: $text-secondary;
+  }
+
+  .boot-bar {
+    width: min(320px, 80vw);
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+
+    span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, $accent-cyan, $accent-gold-bright);
+      transition: width 0.25s ease;
+    }
+  }
+}
+
+@media (max-width: 900px) {
+  .inspector-card {
+    display: none;
+  }
+  .telemetry-chip {
+    display: none;
+  }
+}

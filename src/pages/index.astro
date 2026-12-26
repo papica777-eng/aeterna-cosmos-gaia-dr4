@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CosmosObservatory from '../components/CosmosObservatory.svelte';
+
+const baseUrl = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<BaseLayout
+  title="AETERNA COSMOS — 1.85M Real ESA Gaia DR4 3D Observatory & TON 618 Relativistic Quasar"
+  description="Cinema-grade HQ WebGL2 + Rust/WASM 3D cosmic voyage from 4K Earth & Solar System through 1,850,384 real ESA Gaia DR4 stars (0–300 pc), M52 v5.1 Wide Binaries, 175 SPARC Galaxies, and TON 618."
+>
+  <CosmosObservatory client:only="svelte" baseUrl={baseUrl} />
+</BaseLayout>
+
