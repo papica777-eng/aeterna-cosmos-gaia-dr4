@@ -17,7 +17,7 @@
     waypoint: CosmicWaypoint;
     lang: Lang;
     selectedName: string | null;
-    selectedMeta: { bpRp?: number; absMg?: number; distPc?: number; spectral?: string } | null;
+    selectedMeta: { bpRp?: number; absMg?: number; distPc?: number; spectral?: string; isBinary?: boolean } | null;
     systemPlanets: MaterializedPlanetInfo[];
     onFocusStar: () => void;
     onFocusPlanet: (idx: number) => void;
@@ -25,9 +25,24 @@
 
   let massBillions = $state(66.0);
   let probeRRs = $state(1.05);
+  let focusedPlanetIdx = $state<number | null>(null);
+
+  $effect(() => {
+    // Reset focused planet highlight whenever star or system changes
+    void selectedName;
+    void waypoint.id;
+    focusedPlanetIdx = null;
+  });
 
   const t = $derived(I18N[lang]);
-  const isTon = $derived(Boolean(waypoint.telemetry.isTon618) && !selectedName);
+  const isCustomStar = $derived(Boolean(selectedName) && selectedName !== waypoint.nameEn);
+  const isTon = $derived(Boolean(waypoint.telemetry.isTon618) && !isCustomStar);
+  const isStarView = $derived(
+    !isTon && (Boolean(selectedName) || Boolean(waypoint.materializeStar))
+  );
+  const activePlanet = $derived(
+    focusedPlanetIdx !== null ? (systemPlanets[focusedPlanetIdx] ?? null) : null
+  );
 
   const tonMetrics = $derived(wasmBridge.evalTon618(massBillions, probeRRs));
 
@@ -41,11 +56,13 @@
 <aside class="inspector-card" aria-label="Astrophysics Telemetry">
   <div class="ins-head">
     <div>
-      <span class="ins-badge">{selectedName ? 'GAIA DR4 TARGET' : waypoint.badge}</span>
-      <h2>{selectedName ?? (lang === 'en' ? waypoint.nameEn : waypoint.nameBg)}</h2>
+      <span class="ins-badge">
+        {isCustomStar ? 'GAIA DR4 · 100% REAL DATA' : waypoint.badge}
+      </span>
+      <h2>{isCustomStar ? selectedName : (lang === 'en' ? waypoint.nameEn : waypoint.nameBg)}</h2>
       <div class="ins-sub">
-        {selectedName
-          ? (selectedMeta?.spectral ?? 'Star')
+        {isCustomStar
+          ? `${selectedMeta?.spectral ?? 'Star'}${selectedMeta?.isBinary ? ' · Binary' : ''}`
           : lang === 'en'
             ? waypoint.subtitleEn
             : waypoint.subtitleBg}
@@ -53,23 +70,70 @@
     </div>
   </div>
 
-  {#if !selectedName}
+  {#if !isCustomStar}
     <p class="ins-desc">{lang === 'en' ? waypoint.descriptionEn : waypoint.descriptionBg}</p>
   {/if}
 
   {#if systemPlanets.length > 0 && !isTon}
     <div style="margin-bottom:0.65rem;">
       <div class="m-label" style="margin-bottom:0.3rem; font-size:0.64rem; color:#e8c170; font-family:'JetBrains Mono',monospace;">
-        {lang === 'en' ? '3D SYSTEM EXPLORER (CLICK TO ORBIT)' : '3D СИСТЕМА (КЛИКНИ ЗА ОРБИТА)'}
+        {lang === 'en'
+          ? `NASA CONFIRMED EXOPLANETS (${systemPlanets.length} REAL)`
+          : `ПОТВЪРДЕНИ ОТ NASA ЕКЗОПЛАНЕТИ (${systemPlanets.length} РЕАЛНИ)`}
       </div>
       <div class="pill-row">
-        <button type="button" class="mini-pill active" onclick={onFocusStar}>☀ Star</button>
+        <button
+          type="button"
+          class="mini-pill"
+          class:active={focusedPlanetIdx === null}
+          onclick={() => {
+            focusedPlanetIdx = null;
+            onFocusStar();
+          }}
+        >
+          ☀ {lang === 'en' ? 'Host Star' : 'Звезда'}
+        </button>
         {#each systemPlanets as pl}
-          <button type="button" class="mini-pill" onclick={() => onFocusPlanet(pl.index)}>
-            🪐 {pl.name} · {pl.archetypeName.split(' ')[0]}
+          <button
+            type="button"
+            class="mini-pill"
+            class:active={focusedPlanetIdx === pl.index}
+            onclick={() => {
+              focusedPlanetIdx = pl.index;
+              onFocusPlanet(pl.index);
+            }}
+          >
+            🪐 {pl.name} · {pl.eqTempK}K
           </button>
         {/each}
       </div>
+
+      {#if activePlanet}
+        <div class="exo-detail-box">
+          <div class="exo-detail-title">
+            {activePlanet.name} · {lang === 'en' ? activePlanet.archetypeName : activePlanet.archetypeNameBg}
+          </div>
+          <div class="exo-detail-stats">
+            <span>{activePlanet.radiusEarth.toFixed(2)} R⊕</span>
+            <span>{activePlanet.massEarth.toFixed(2)} M⊕</span>
+            <span>P = {activePlanet.periodDays.toFixed(2)} d</span>
+            <span>a = {activePlanet.semiMajorAu.toFixed(4)} AU</span>
+            <span>T_eq = {activePlanet.eqTempK} K</span>
+            <span>{activePlanet.discoveryYear}</span>
+          </div>
+          <div class="exo-honest-note">
+            {lang === 'en' ? activePlanet.captionEn : activePlanet.captionBg}
+          </div>
+        </div>
+      {:else}
+        <div class="exo-honest-note" style="margin-top:0.35rem;">
+          {lang === 'en' ? systemPlanets[0].captionEn : systemPlanets[0].captionBg}
+        </div>
+      {/if}
+    </div>
+  {:else if isStarView}
+    <div class="real-data-badge">
+      ✓ {t.noConfirmedPlanets}
     </div>
   {/if}
 

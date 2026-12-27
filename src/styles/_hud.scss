@@ -177,6 +177,51 @@
     margin-bottom: 0.75rem;
   }
 
+  .real-data-badge {
+    font-family: $font-mono;
+    font-size: 0.67rem;
+    line-height: 1.4;
+    color: #93c5fd;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: $radius-sm;
+    padding: 0.42rem 0.56rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .exo-detail-box {
+    margin-top: 0.48rem;
+    padding: 0.52rem 0.62rem;
+    border-radius: $radius-sm;
+    background: rgba(232, 193, 112, 0.08);
+    border: 1px solid rgba(232, 193, 112, 0.28);
+
+    .exo-detail-title {
+      font-family: $font-mono;
+      font-size: 0.71rem;
+      font-weight: 600;
+      color: $accent-gold-bright;
+      margin-bottom: 0.28rem;
+    }
+
+    .exo-detail-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.6rem;
+      font-family: $font-mono;
+      font-size: 0.66rem;
+      color: $accent-cyan;
+      margin-bottom: 0.3rem;
+    }
+  }
+
+  .exo-honest-note {
+    font-size: 0.66rem;
+    line-height: 1.38;
+    color: $text-muted;
+    font-style: italic;
+  }
+
   .metrics-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

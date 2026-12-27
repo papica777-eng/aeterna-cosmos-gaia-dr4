@@ -36,7 +36,7 @@
 
   let activeWaypoint: CosmicWaypoint = $state(COSMIC_WAYPOINTS[0]);
   let selectedName: string | null = $state(null);
-  let selectedMeta: { bpRp?: number; absMg?: number; distPc?: number; spectral?: string } | null = $state(null);
+  let selectedMeta: { bpRp?: number; absMg?: number; distPc?: number; spectral?: string; isBinary?: boolean } | null = $state(null);
   let selectedStarFull: PickedGaiaStar | null = $state(null);
   let systemPlanets: MaterializedPlanetInfo[] = $state([]);
 
@@ -122,7 +122,13 @@
       onStarSelected: (star, planets) => {
         selectedStarFull = star;
         selectedName = star.name;
-        selectedMeta = { bpRp: star.bpRp, absMg: star.absMg, distPc: star.distPc, spectral: star.spectral };
+        selectedMeta = {
+          bpRp: star.bpRp,
+          absMg: star.absMg,
+          distPc: star.distPc,
+          spectral: star.spectral,
+          isBinary: star.isBinary,
+        };
         systemPlanets = planets;
       },
       onStarHovered: (star, sx, sy) => {
@@ -136,9 +142,17 @@
     if (isMobile) renderer.setQuality('high');
 
     (window as unknown as Record<string, unknown>).__AETERNA_COSMOS__ = {
-      flyTo: (id: string) => {
+      flyTo: (id: string, instant = false) => {
         const wp = COSMIC_WAYPOINTS.find((w) => w.id === id);
-        if (wp) selectWaypoint(wp);
+        if (wp) {
+          megaZoomRunning = false;
+          selectedName = null;
+          selectedMeta = null;
+          selectedStarFull = null;
+          if (!wp.materializeStar) systemPlanets = [];
+          activeWaypoint = wp;
+          renderer?.flyToWaypoint(wp, instant ? 0 : 2.0);
+        }
       },
       setMegaZoom: (u: number) => {
         megaZoomRunning = false;
@@ -154,6 +168,7 @@
         bootDone,
         activeWaypointId: activeWaypoint.id,
         materializedPlanets: systemPlanets.length,
+        planetNames: systemPlanets.map((p) => p.name),
       }),
     };
 
@@ -171,7 +186,8 @@
         e.preventDefault();
         toggleMegaZoom();
       } else {
-        const wp = COSMIC_WAYPOINTS.find((w) => w.keyNum === e.key);
+        const keyUp = e.key.toUpperCase();
+        const wp = COSMIC_WAYPOINTS.find((w) => w.keyNum.toUpperCase() === keyUp);
         if (wp) selectWaypoint(wp);
       }
     };
@@ -195,11 +211,13 @@
     </div>
   {/if}
 
-  <div class="boot-curtain" class:hidden={bootDone}>
-    <h1>{t.loadingTitle}</h1>
-    <p>{t.loadingSub}</p>
-    <div class="boot-bar"><span style={`width:${Math.max(12, loadPct)}%`}></span></div>
-  </div>
+  {#if !bootDone}
+    <div class="boot-curtain">
+      <h1>{t.loadingTitle}</h1>
+      <p>{t.loadingSub}</p>
+      <div class="boot-bar"><span style={`width:${Math.max(12, loadPct)}%`}></span></div>
+    </div>
+  {/if}
 
   {#if hudVisible}
     <header class="hud-top">

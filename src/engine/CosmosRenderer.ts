@@ -24,6 +24,10 @@ import {
   ATMOSPHERE_VERTEX,
   EARTH_FRAGMENT,
   EARTH_VERTEX,
+  ROCKY_PLANET_FRAGMENT,
+  ROCKY_PLANET_VERTEX,
+  SATURN_RING_FRAGMENT,
+  SATURN_RING_VERTEX,
   SUN_FRAGMENT,
   SUN_VERTEX,
 } from './shaders/solarSystem.glsl';
@@ -66,6 +70,11 @@ interface PlanetEntry {
   spinSpeed: number;
 }
 
+interface RockyLightTarget {
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+}
+
 export class CosmosRenderer {
   private container: HTMLElement;
   private baseUrl: string;
@@ -78,7 +87,8 @@ export class CosmosRenderer {
   private composer!: EffectComposer;
   private bloomPass!: UnrealBloomPass;
 
-  private clock = new THREE.Clock();
+  private lastFrameMs = performance.now();
+  private startMs = performance.now();
   private rafId = 0;
   private disposed = false;
 
@@ -100,10 +110,12 @@ export class CosmosRenderer {
   private galacticGridHelper: THREE.Object3D | null = null;
   private solarOrbitsGroup = new THREE.Group();
   private planets: PlanetEntry[] = [];
+  private rockyLightTargets: RockyLightTarget[] = [];
   private earthMesh: THREE.Mesh | null = null;
   private saturnMesh: THREE.Mesh | null = null;
   private earthMat: THREE.ShaderMaterial | null = null;
   private earthAtmoMat: THREE.ShaderMaterial | null = null;
+  private saturnRingMat: THREE.ShaderMaterial | null = null;
   private sunMat: THREE.ShaderMaterial | null = null;
   private sunCoronaMat: THREE.ShaderMaterial | null = null;
   private sunCoronaMesh: THREE.Mesh | null = null;
@@ -111,6 +123,9 @@ export class CosmosRenderer {
   private sparcMat: THREE.ShaderMaterial | null = null;
   private ton618Mat: THREE.ShaderMaterial | null = null;
   private ton618Mesh: THREE.Mesh | null = null;
+
+  // Reusable scratch vector (zero GC in animate loop)
+  private tmpVec = new THREE.Vector3();
 
   // Camera follow & pointer state
   private followTargetMesh: THREE.Object3D | null = null;
@@ -150,8 +165,7 @@ export class CosmosRenderer {
     this.initMilkyWayGalaxy();
     this.initTon618();
 
-    const ringTex = new THREE.TextureLoader().load(`${this.baseUrl}textures/saturn_ring_alpha.png`);
-    this.proceduralSystem = new ProceduralStarSystem(ringTex);
+    this.proceduralSystem = new ProceduralStarSystem();
 
     this.scene.add(this.solarGroup);
     this.scene.add(this.gaiaGroup);
@@ -161,7 +175,7 @@ export class CosmosRenderer {
     this.scene.add(this.ton618Group);
 
     this.setScaleVisibility('solar');
-    // Start in Photorealistic Low-Earth-Orbit Sunrise!
+    // Start in True 8K Ultra-HD Low-Earth-Orbit Sunrise!
     this.focusEarthLowOrbit(0);
 
     window.addEventListener('resize', this.handleResize);
@@ -173,9 +187,24 @@ export class CosmosRenderer {
     void this.bootDataPipeline();
   }
 
+  private getTargetPixelRatio(): number {
+    return Math.min(window.devicePixelRatio || 1, this.quality === 'ultra' ? 3 : 2);
+  }
+
+  private configure8kTex(tex: THREE.Texture, isSRGB: boolean): THREE.Texture {
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.colorSpace = isSRGB ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   private initRenderer(): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const pr = this.getTargetPixelRatio();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -183,7 +212,7 @@ export class CosmosRenderer {
       logarithmicDepthBuffer: true,
     });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(pr);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -202,7 +231,14 @@ export class CosmosRenderer {
     this.controls.minDistance = 0.00012;
     this.controls.maxDistance = 65000;
 
-    this.composer = new EffectComposer(this.renderer);
+    // WebGL2 4x MSAA Half-Float RenderTarget for razor-clean planet limbs and 8K Saturn rings
+    const msaaTarget = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+    this.composer = new EffectComposer(this.renderer, msaaTarget);
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(w, h);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.36, 0.78);
     this.composer.addPass(this.bloomPass);
@@ -211,16 +247,15 @@ export class CosmosRenderer {
 
   private initSkybox(): void {
     const loader = new THREE.TextureLoader();
-    const tex = loader.load(`${this.baseUrl}textures/8k_stars_milky_way.jpg`);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const geo = new THREE.SphereGeometry(95000, 48, 32);
+    const tex = this.configure8kTex(loader.load(`${this.baseUrl}textures/8k_stars_milky_way.webp`), true);
+    const geo = new THREE.SphereGeometry(95000, 64, 48);
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       side: THREE.BackSide,
       color: new THREE.Color(0x6c7fa0),
       depthWrite: false,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.42,
     });
     this.skyboxMesh = new THREE.Mesh(geo, mat);
     this.scene.add(this.skyboxMesh);
@@ -228,19 +263,17 @@ export class CosmosRenderer {
 
   private initSolarSystem(): void {
     const loader = new THREE.TextureLoader();
-    const loadTex = (name: string) => {
-      const t = loader.load(`${this.baseUrl}textures/${name}`);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    };
+    const loadColorTex = (name: string) =>
+      this.configure8kTex(loader.load(`${this.baseUrl}textures/${name}`), true);
+    const loadLinearTex = (name: string) =>
+      this.configure8kTex(loader.load(`${this.baseUrl}textures/${name}`), false);
 
-    const sunLight = new THREE.PointLight(0xfff5e4, 3.2, 0, 0);
+    const sunLight = new THREE.PointLight(0xfff5e4, 3.4, 0, 0);
     this.solarGroup.add(sunLight);
-    this.solarGroup.add(new THREE.AmbientLight(0x1b2844, 0.38));
+    this.solarGroup.add(new THREE.AmbientLight(0x1b2844, 0.36));
 
-    // Photorealistic Sun + Camera-Facing Optical Corona Billboard (NO flat circle!)
-    const sunTex = loadTex('4k_sun.webp');
+    // Photorealistic 4K Sun + Camera-Facing Optical Corona Billboard
+    const sunTex = loadColorTex('4k_sun.webp');
     this.sunMat = new THREE.ShaderMaterial({
       vertexShader: SUN_VERTEX,
       fragmentShader: SUN_FRAGMENT,
@@ -249,7 +282,7 @@ export class CosmosRenderer {
         uTime: { value: 0 },
       },
     });
-    const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(0.011, 64, 64), this.sunMat);
+    const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(0.011, 128, 128), this.sunMat);
     this.solarGroup.add(sunMesh);
 
     this.sunCoronaMat = new THREE.ShaderMaterial({
@@ -274,16 +307,60 @@ export class CosmosRenderer {
       speed: number;
       spin: number;
       tex: string;
+      normalTex?: string;
+      normalScale?: number;
+      atmoColor?: [number, number, number];
+      atmoStrength?: number;
       isEarth?: boolean;
       hasRings?: boolean;
       angle0: number;
     }> = [
-      { name: 'Mercury', radius: 0.0018, orbit: 0.021, speed: 0.28, spin: 0.08, tex: '4k_mercury.webp', angle0: 0.6 },
+      {
+        name: 'Mercury',
+        radius: 0.0018,
+        orbit: 0.021,
+        speed: 0.28,
+        spin: 0.08,
+        tex: '8k_mercury.webp',
+        normalTex: '4k_mercury_normal.webp',
+        normalScale: 1.35,
+        angle0: 0.6,
+      },
       { name: 'Venus', radius: 0.0031, orbit: 0.03, speed: 0.2, spin: -0.04, tex: '4k_venus.webp', angle0: 2.1 },
-      { name: 'Earth', radius: 0.0038, orbit: 0.043, speed: 0.14, spin: 0.22, tex: '4k_earth_day.webp', isEarth: true, angle0: 0.88 },
-      { name: 'Mars', radius: 0.0024, orbit: 0.056, speed: 0.1, spin: 0.22, tex: '4k_mars.webp', angle0: 3.7 },
+      {
+        name: 'Earth',
+        radius: 0.0038,
+        orbit: 0.043,
+        speed: 0.14,
+        spin: 0.22,
+        tex: '8k_earth_day.webp',
+        isEarth: true,
+        angle0: 0.88,
+      },
+      {
+        name: 'Mars',
+        radius: 0.0024,
+        orbit: 0.056,
+        speed: 0.1,
+        spin: 0.22,
+        tex: '8k_mars.webp',
+        normalTex: '4k_mars_normal.webp',
+        normalScale: 1.25,
+        atmoColor: [0.92, 0.46, 0.26],
+        atmoStrength: 0.34,
+        angle0: 3.7,
+      },
       { name: 'Jupiter', radius: 0.0078, orbit: 0.078, speed: 0.055, spin: 0.45, tex: '4k_jupiter.webp', angle0: 5.1 },
-      { name: 'Saturn', radius: 0.0064, orbit: 0.104, speed: 0.038, spin: 0.38, tex: '4k_saturn.webp', hasRings: true, angle0: 2.42 },
+      {
+        name: 'Saturn',
+        radius: 0.0064,
+        orbit: 0.104,
+        speed: 0.038,
+        spin: 0.38,
+        tex: '4k_saturn.webp',
+        hasRings: true,
+        angle0: 2.42,
+      },
       { name: 'Uranus', radius: 0.0044, orbit: 0.128, speed: 0.024, spin: 0.28, tex: '2k_uranus.webp', angle0: 4.5 },
       { name: 'Neptune', radius: 0.0042, orbit: 0.15, speed: 0.018, spin: 0.26, tex: '2k_neptune.webp', angle0: 1.2 },
     ];
@@ -308,9 +385,11 @@ export class CosmosRenderer {
 
       let mesh: THREE.Mesh;
       if (s.isEarth) {
-        const dayMap = loadTex('4k_earth_day.webp');
-        const nightMap = loadTex('4k_earth_night.webp');
-        const cloudsMap = loadTex('4k_earth_clouds.webp');
+        const dayMap = loadColorTex('8k_earth_day.webp');
+        const nightMap = loadColorTex('8k_earth_night.webp');
+        const cloudsMap = loadColorTex('8k_earth_clouds.webp');
+        const normalMap = loadLinearTex('4k_earth_normal.webp');
+
         this.earthMat = new THREE.ShaderMaterial({
           vertexShader: EARTH_VERTEX,
           fragmentShader: EARTH_FRAGMENT,
@@ -318,11 +397,12 @@ export class CosmosRenderer {
             uDayMap: { value: dayMap },
             uNightMap: { value: nightMap },
             uCloudsMap: { value: cloudsMap },
+            uNormalMap: { value: normalMap },
             uSunDir: { value: new THREE.Vector3(-1, 0, 0) },
             uTime: { value: 0 },
           },
         });
-        mesh = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 64, 64), this.earthMat);
+        mesh = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 128, 128), this.earthMat);
         mesh.position.set(s.orbit, 0, 0);
         this.earthMesh = mesh;
 
@@ -338,40 +418,79 @@ export class CosmosRenderer {
           depthWrite: false,
           side: THREE.FrontSide,
         });
-        const atmo = new THREE.Mesh(new THREE.SphereGeometry(s.radius * 1.035, 48, 48), this.earthAtmoMat);
+        const atmo = new THREE.Mesh(new THREE.SphereGeometry(s.radius * 1.035, 128, 128), this.earthAtmoMat);
         mesh.add(atmo);
 
-        const moon = new THREE.Mesh(
-          new THREE.SphereGeometry(s.radius * 0.27, 32, 32),
-          new THREE.MeshStandardMaterial({ map: loadTex('4k_moon.webp'), roughness: 0.9 })
-        );
+        // True 8K Moon + 4K Sobel crater relief
+        const moonMat = new THREE.ShaderMaterial({
+          vertexShader: ROCKY_PLANET_VERTEX,
+          fragmentShader: ROCKY_PLANET_FRAGMENT,
+          uniforms: {
+            uAlbedoMap: { value: loadColorTex('8k_moon.webp') },
+            uNormalMap: { value: loadLinearTex('4k_moon_normal.webp') },
+            uSunDir: { value: new THREE.Vector3(-1, 0, 0) },
+            uAtmoColor: { value: new THREE.Color(0, 0, 0) },
+            uAtmoStrength: { value: 0.0 },
+            uNormalScale: { value: 1.45 },
+          },
+        });
+        const moon = new THREE.Mesh(new THREE.SphereGeometry(s.radius * 0.27, 128, 128), moonMat);
         moon.position.set(s.radius * 2.8, s.radius * 0.35, -s.radius * 0.9);
         mesh.add(moon);
+        this.rockyLightTargets.push({ mesh: moon, mat: moonMat });
+      } else if (s.normalTex) {
+        // 8K Mars & 8K Mercury with 4K deterministic Sobel terminator crater/canyon relief
+        const rockyMat = new THREE.ShaderMaterial({
+          vertexShader: ROCKY_PLANET_VERTEX,
+          fragmentShader: ROCKY_PLANET_FRAGMENT,
+          uniforms: {
+            uAlbedoMap: { value: loadColorTex(s.tex) },
+            uNormalMap: { value: loadLinearTex(s.normalTex) },
+            uSunDir: { value: new THREE.Vector3(-1, 0, 0) },
+            uAtmoColor: {
+              value: s.atmoColor
+                ? new THREE.Color(s.atmoColor[0], s.atmoColor[1], s.atmoColor[2])
+                : new THREE.Color(0, 0, 0),
+            },
+            uAtmoStrength: { value: s.atmoStrength ?? 0.0 },
+            uNormalScale: { value: s.normalScale ?? 1.25 },
+          },
+        });
+        mesh = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 128, 128), rockyMat);
+        mesh.position.set(s.orbit, 0, 0);
+        this.rockyLightTargets.push({ mesh, mat: rockyMat });
       } else {
         const mat = new THREE.MeshStandardMaterial({
-          map: loadTex(s.tex),
-          roughness: 0.78,
+          map: loadColorTex(s.tex),
+          roughness: 0.8,
           metalness: 0.04,
         });
-        mesh = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 48, 48), mat);
+        mesh = new THREE.Mesh(new THREE.SphereGeometry(s.radius, 128, 128), mat);
         mesh.position.set(s.orbit, 0, 0);
         if (s.hasRings) {
           this.saturnMesh = mesh;
-          const ringGeo = new THREE.RingGeometry(s.radius * 1.32, s.radius * 2.45, 96);
+          const ringGeo = new THREE.RingGeometry(s.radius * 1.32, s.radius * 2.45, 192);
           const pos = ringGeo.attributes.position;
           const uvs = ringGeo.attributes.uv;
           for (let i = 0; i < pos.count; i++) {
             const r = Math.hypot(pos.getX(i), pos.getY(i));
             uvs.setXY(i, (r - s.radius * 1.32) / (s.radius * (2.45 - 1.32)), 0.5);
           }
-          const ringMat = new THREE.MeshBasicMaterial({
-            map: loadTex('saturn_ring_alpha.png'),
+          const ringTex = loadColorTex('8k_saturn_ring_alpha.png');
+          this.saturnRingMat = new THREE.ShaderMaterial({
+            vertexShader: SATURN_RING_VERTEX,
+            fragmentShader: SATURN_RING_FRAGMENT,
+            uniforms: {
+              uRingMap: { value: ringTex },
+              uPlanetCenter: { value: new THREE.Vector3() },
+              uPlanetRadius: { value: s.radius },
+              uSunDir: { value: new THREE.Vector3(1, 0, 0) },
+            },
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.9,
             depthWrite: false,
           });
-          const ring = new THREE.Mesh(ringGeo, ringMat);
+          const ring = new THREE.Mesh(ringGeo, this.saturnRingMat);
           ring.rotation.x = Math.PI * 0.5 - 0.42;
           mesh.add(ring);
         }
@@ -422,7 +541,6 @@ export class CosmosRenderer {
   }
 
   private initMilkyWayGalaxy(): void {
-    // 90,000-particle 3D 4-arm Logarithmic Spiral Milky Way Galaxy (diameter ~32,000 pc)
     const count = 90000;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -488,7 +606,7 @@ export class CosmosRenderer {
       vertexShader: MILKY_WAY_VERTEX,
       fragmentShader: MILKY_WAY_FRAGMENT,
       uniforms: {
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: this.getTargetPixelRatio() },
         uOpacity: { value: 1.0 },
       },
       transparent: true,
@@ -498,7 +616,6 @@ export class CosmosRenderer {
 
     this.milkyWayGroup.add(new THREE.Points(geo, this.milkyWayMat));
 
-    // Cyan Orion Spur Beacon pinpointing our exact 300 pc ESA Gaia DR4 sphere at R = 8,178 pc
     const beaconPts: THREE.Vector3[] = [];
     for (let i = 0; i <= 64; i++) {
       const a = (i / 64) * Math.PI * 2;
@@ -534,10 +651,10 @@ export class CosmosRenderer {
     this.followTargetMesh = this.earthMesh;
     this.lastFollowPos.copy(wp);
 
-    // Position camera right beside Earth looking slightly toward the rising Sun & Milky Way
     const toSun = wp.clone().negate().normalize();
-    const side = new THREE.Vector3(-toSun.z, 0.22, toSun.x).normalize();
-    const camGoal = wp.clone().addScaledVector(side, 0.0085).addScaledVector(toSun, -0.0068);
+    const side = new THREE.Vector3(-toSun.z, 0.24, toSun.x).normalize();
+    // 3/4 sunlit terminator framing: showcases 8K Blue Marble continents, Sobel relief, cloud shadows, ocean glint + Black Marble night crescent
+    const camGoal = wp.clone().addScaledVector(side, 0.0084).addScaledVector(toSun, 0.0056);
 
     if (duration <= 0) {
       this.camera.position.copy(camGoal);
@@ -559,11 +676,21 @@ export class CosmosRenderer {
     this.followTargetMesh = this.saturnMesh;
     this.lastFollowPos.copy(wp);
 
-    const camGoal = wp.clone().add(new THREE.Vector3(0.017, 0.0075, 0.019));
-    gsap.killTweensOf(this.camera.position);
-    gsap.killTweensOf(this.controls.target);
-    gsap.to(this.camera.position, { x: camGoal.x, y: camGoal.y, z: camGoal.z, duration, ease: 'power3.inOut' });
-    gsap.to(this.controls.target, { x: wp.x, y: wp.y, z: wp.z, duration, ease: 'power3.inOut' });
+    // Frame Saturn from elevated 3/4 angle so sunlit disk + analytic umbra shadow on 8K rings are crystal clear
+    const toSun = wp.clone().negate().normalize();
+    const side = new THREE.Vector3(-toSun.z, 0.36, toSun.x).normalize();
+    const camGoal = wp.clone().addScaledVector(side, 0.022).addScaledVector(toSun, 0.011);
+
+    if (duration <= 0) {
+      this.camera.position.copy(camGoal);
+      this.controls.target.copy(wp);
+      this.controls.update();
+    } else {
+      gsap.killTweensOf(this.camera.position);
+      gsap.killTweensOf(this.controls.target);
+      gsap.to(this.camera.position, { x: camGoal.x, y: camGoal.y, z: camGoal.z, duration, ease: 'power3.inOut' });
+      gsap.to(this.controls.target, { x: wp.x, y: wp.y, z: wp.z, duration, ease: 'power3.inOut' });
+    }
   }
 
   private async bootDataPipeline(): Promise<void> {
@@ -615,7 +742,7 @@ export class CosmosRenderer {
         uMaxPc: { value: chunk.maxPc },
         uVelMax: { value: chunk.velMax },
         uTimeYears: { value: this.timeYears },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: this.getTargetPixelRatio() },
         uOpacity: { value: 1.0 },
         uBrightness: { value: chunk.tier === 0 ? 0.62 : chunk.tier === 1 ? 0.28 : 0.16 },
         uSpectralFilter: { value: this.spectralFilter },
@@ -677,7 +804,7 @@ export class CosmosRenderer {
       vertexShader: SPARC_GALAXY_VERTEX,
       fragmentShader: SPARC_GALAXY_FRAGMENT,
       uniforms: {
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: this.getTargetPixelRatio() },
         uOpacity: { value: 1.0 },
       },
       transparent: true,
@@ -686,7 +813,6 @@ export class CosmosRenderer {
     });
     this.sparcGroup.add(new THREE.Points(geo, this.sparcMat));
 
-    // Cosmic Web filaments connecting nearby SPARC galaxies
     const webPts: number[] = [];
     for (let i = 0; i < n; i++) {
       const a = galaxies[i];
@@ -745,12 +871,20 @@ export class CosmosRenderer {
     this.proceduralSystem.materialize(star);
 
     const r = this.proceduralSystem.starRadius;
-    const camGoal = new THREE.Vector3(star.x + r * 3.9, star.y + r * 1.45, star.z + r * 4.4);
+    // Pull back slightly further when viewing multi-planet confirmed NASA systems (e.g. TRAPPIST-1's 7 worlds)
+    const distMul = this.proceduralSystem.planets.length >= 5 ? 6.6 : this.proceduralSystem.planets.length > 0 ? 5.2 : 4.2;
+    const camGoal = new THREE.Vector3(star.x + r * distMul, star.y + r * (distMul * 0.44), star.z + r * (distMul * 1.08));
 
-    gsap.killTweensOf(this.camera.position);
-    gsap.killTweensOf(this.controls.target);
-    gsap.to(this.camera.position, { x: camGoal.x, y: camGoal.y, z: camGoal.z, duration, ease: 'power3.inOut' });
-    gsap.to(this.controls.target, { x: star.x, y: star.y, z: star.z, duration, ease: 'power3.inOut' });
+    if (duration <= 0) {
+      this.camera.position.copy(camGoal);
+      this.controls.target.set(star.x, star.y, star.z);
+      this.controls.update();
+    } else {
+      gsap.killTweensOf(this.camera.position);
+      gsap.killTweensOf(this.controls.target);
+      gsap.to(this.camera.position, { x: camGoal.x, y: camGoal.y, z: camGoal.z, duration, ease: 'power3.inOut' });
+      gsap.to(this.controls.target, { x: star.x, y: star.y, z: star.z, duration, ease: 'power3.inOut' });
+    }
 
     const meta: PickedGaiaStar = pickedMeta ?? {
       name: star.name,
@@ -832,7 +966,7 @@ export class CosmosRenderer {
           absMg: wp.telemetry.absMg ?? 4.5,
           distPc: wp.telemetry.distPc ?? 5.0,
           isBinary: wp.isBinary,
-          planetCount: wp.planetCount,
+          confirmedSystemId: wp.confirmedSystemId,
         },
         undefined,
         duration
@@ -841,13 +975,18 @@ export class CosmosRenderer {
     }
 
     this.setScaleVisibility(wp.scaleMode);
-    gsap.killTweensOf(this.camera.position);
-    gsap.killTweensOf(this.controls.target);
-    gsap.to(this.camera.position, { x: wp.camPos[0], y: wp.camPos[1], z: wp.camPos[2], duration, ease: 'power3.inOut' });
-    gsap.to(this.controls.target, { x: wp.target[0], y: wp.target[1], z: wp.target[2], duration, ease: 'power3.inOut' });
+    if (duration <= 0) {
+      this.camera.position.set(wp.camPos[0], wp.camPos[1], wp.camPos[2]);
+      this.controls.target.set(wp.target[0], wp.target[1], wp.target[2]);
+      this.controls.update();
+    } else {
+      gsap.killTweensOf(this.camera.position);
+      gsap.killTweensOf(this.controls.target);
+      gsap.to(this.camera.position, { x: wp.camPos[0], y: wp.camPos[1], z: wp.camPos[2], duration, ease: 'power3.inOut' });
+      gsap.to(this.controls.target, { x: wp.target[0], y: wp.target[1], z: wp.target[2], duration, ease: 'power3.inOut' });
+    }
   }
 
-  // Continuous Viral Facebook-style Logarithmic MEGA-ZOOM across 20+ orders of magnitude (u in [0, 1])
   public setMegaZoomLog(u: number): void {
     const clamped = Math.max(0, Math.min(1, u));
     this.megaZoomU = clamped;
@@ -855,7 +994,6 @@ export class CosmosRenderer {
     gsap.killTweensOf(this.controls.target);
 
     if (clamped < 0.14) {
-      // 0.00..0.14: Low-Earth Orbit -> Full Solar System
       this.setScaleVisibility('solar');
       if (this.earthMesh) {
         this.solarGroup.updateMatrixWorld(true);
@@ -870,7 +1008,6 @@ export class CosmosRenderer {
         this.camera.position.set(tgt.x + dist * 0.72, tgt.y + dist * 0.36, tgt.z + dist * 0.72);
       }
     } else if (clamped < 0.56) {
-      // 0.14..0.56: Solar System (0.2 pc) -> Full 1.85M ESA Gaia DR4 Sphere (480 pc)
       this.followTargetMesh = null;
       this.setScaleVisibility('gaia');
       const f = (clamped - 0.14) / 0.42;
@@ -878,7 +1015,6 @@ export class CosmosRenderer {
       this.controls.target.set(0, 0, 0);
       this.camera.position.set(dist * 0.65, dist * 0.38, dist * 0.68);
     } else if (clamped < 0.78) {
-      // 0.56..0.78: Full 3D 4-Arm Spiral Milky Way Galaxy (3,500 pc -> 32,000 pc)
       this.followTargetMesh = null;
       this.setScaleVisibility('milkyway');
       const f = (clamped - 0.56) / 0.22;
@@ -886,7 +1022,6 @@ export class CosmosRenderer {
       this.controls.target.set(0, 0, 0);
       this.camera.position.set(dist * 0.62, dist * 0.48, dist * 0.68);
     } else if (clamped < 0.92) {
-      // 0.78..0.92: 175 Real SPARC Galaxies & Cosmic Web (3..130 Mpc)
       this.followTargetMesh = null;
       this.setScaleVisibility('sparc');
       const f = (clamped - 0.78) / 0.14;
@@ -894,7 +1029,6 @@ export class CosmosRenderer {
       this.controls.target.set(0, 0, 0);
       this.camera.position.set(dist * 0.62, dist * 0.42, dist * 0.72);
     } else {
-      // 0.92..1.00: TON 618 Relativistic Quasar (10.4 Billion Light-Years)
       this.followTargetMesh = null;
       this.setScaleVisibility('ton618');
       const f = (clamped - 0.92) / 0.08;
@@ -958,7 +1092,7 @@ export class CosmosRenderer {
     this.ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.ndc, this.camera);
 
-    // 1. Check materialized procedural exoplanets first
+    // 1. Check materialized confirmed NASA exoplanets first
     if (this.proceduralSystem.group.visible && this.proceduralSystem.planets.length > 0) {
       const pMeshes = this.proceduralSystem.planets.map((p) => p.mesh);
       const hits = this.raycaster.intersectObjects(pMeshes, false);
@@ -1024,6 +1158,12 @@ export class CosmosRenderer {
 
   public setQuality(q: QualityTier): void {
     this.quality = q;
+    const pr = this.getTargetPixelRatio();
+    this.renderer.setPixelRatio(pr);
+    this.composer.setPixelRatio(pr);
+    for (const m of this.gaiaMaterials) m.uniforms.uPixelRatio.value = pr;
+    if (this.milkyWayMat) this.milkyWayMat.uniforms.uPixelRatio.value = pr;
+    if (this.sparcMat) this.sparcMat.uniforms.uPixelRatio.value = pr;
     this.applyQualityBudget();
   }
 
@@ -1072,11 +1212,13 @@ export class CosmosRenderer {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const pr = this.getTargetPixelRatio();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
-    const pr = Math.min(window.devicePixelRatio || 1, 2);
     for (const m of this.gaiaMaterials) m.uniforms.uPixelRatio.value = pr;
     if (this.milkyWayMat) this.milkyWayMat.uniforms.uPixelRatio.value = pr;
     if (this.sparcMat) this.sparcMat.uniforms.uPixelRatio.value = pr;
@@ -1086,8 +1228,10 @@ export class CosmosRenderer {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.animate);
 
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    const elapsed = this.clock.elapsedTime;
+    const nowMs = performance.now();
+    const dt = Math.min((nowMs - this.lastFrameMs) * 0.001, 0.05);
+    this.lastFrameMs = nowMs;
+    const elapsed = (nowMs - this.startMs) * 0.001;
 
     if (this.solarGroup.visible) {
       if (this.sunMat) this.sunMat.uniforms.uTime.value = elapsed;
@@ -1100,18 +1244,31 @@ export class CosmosRenderer {
         p.mesh.rotation.y += p.spinSpeed * dt * 0.35;
       }
 
-      // Live physically-accurate Sun direction vector for 4K Earth day/night terminator
+      this.solarGroup.updateMatrixWorld(true);
+
+      // Live physically-accurate Sun direction vector for 8K Earth day/night terminator & Sobel mountain relief
       if (this.earthMesh && this.earthMat && this.earthAtmoMat) {
-        this.solarGroup.updateMatrixWorld(true);
-        const ep = new THREE.Vector3();
-        this.earthMesh.getWorldPosition(ep);
-        const sunDir = ep.clone().negate().normalize();
+        this.earthMesh.getWorldPosition(this.tmpVec);
+        const sunDir = this.tmpVec.negate().normalize();
         this.earthMat.uniforms.uSunDir.value.copy(sunDir);
         this.earthAtmoMat.uniforms.uSunDir.value.copy(sunDir);
       }
+
+      // Live Sun direction vector for 8K Moon, 8K Mars & 8K Mercury Sobel relief shaders
+      for (const rocky of this.rockyLightTargets) {
+        rocky.mesh.getWorldPosition(this.tmpVec);
+        rocky.mat.uniforms.uSunDir.value.copy(this.tmpVec).negate().normalize();
+      }
+
+      // Live Saturn world center & Sun direction for analytic planetary umbra shadow on 8K Cassini rings
+      if (this.saturnMesh && this.saturnRingMat) {
+        this.saturnMesh.getWorldPosition(this.tmpVec);
+        this.saturnRingMat.uniforms.uPlanetCenter.value.copy(this.tmpVec);
+        this.saturnRingMat.uniforms.uSunDir.value.copy(this.tmpVec).negate().normalize();
+      }
     }
 
-    // Update materialized 3D star & exoplanets
+    // Update materialized real Gaia DR4 star & confirmed NASA exoplanets
     this.proceduralSystem.update(dt, elapsed, this.camera.quaternion);
 
     // Track orbiting planet smoothly when in Low Planetary Orbit

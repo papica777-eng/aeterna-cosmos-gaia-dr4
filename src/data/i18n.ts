@@ -3,8 +3,8 @@ export type Lang = 'en' | 'bg';
 export const I18N = {
   en: {
     brandTitle: 'AETERNA COSMOS',
-    brandSub: 'ESA Gaia DR4 · 1.85M Stars · WebGL2 + Rust/WASM',
-    searchPlaceholder: 'Search star, planet, galaxy, TON 618…  ( / )',
+    brandSub: '8K ULTRA-HD · 100% REAL DATA · ESA Gaia DR4 (1.85M)',
+    searchPlaceholder: 'Search real star, NASA exoplanet, galaxy, TON 618…  ( / )',
     autoVoyage: 'Auto-Voyage',
     stopVoyage: 'Stop Tour',
     controls: 'Observatory',
@@ -38,14 +38,15 @@ export const I18N = {
     boussoLabel: 'Holographic Capacity',
     scrLabel: 'MSS Fast Scrambling',
     gjwLabel: 'GJW Wormhole Shift',
-    loadingTitle: 'Initializing AETERNA COSMOS',
-    loadingSub: 'Streaming 1.85M real ESA Gaia DR4 stars to WebGL2 GPU…',
+    noConfirmedPlanets: '0 confirmed exoplanets in NASA Archive · Real stellar astrometry only (zero fictional worlds)',
+    loadingTitle: 'Initializing AETERNA COSMOS · 8K ULTRA-HD',
+    loadingSub: 'Streaming 1.85M real ESA Gaia DR4 stars & 8K NASA maps to WebGL2 GPU…',
     close: 'Close',
   },
   bg: {
     brandTitle: 'AETERNA COSMOS',
-    brandSub: 'ESA Gaia DR4 · 1.85 млн. звезди · WebGL2 + Rust/WASM',
-    searchPlaceholder: 'Търси звезда, планета, галактика, TON 618…  ( / )',
+    brandSub: '8K ULTRA-HD · 100% РЕАЛНИ ДАННИ · ESA Gaia DR4 (1.85M)',
+    searchPlaceholder: 'Търси реална звезда, NASA екзопланета, галактика, TON 618…  ( / )',
     autoVoyage: 'Авто-Пътешествие',
     stopVoyage: 'Спри Тура',
     controls: 'Обсерватория',
@@ -79,9 +80,9 @@ export const I18N = {
     boussoLabel: 'Холографски капацитет',
     scrLabel: 'MSS Бързо разбъркване',
     gjwLabel: 'GJW Червейна дупка ΔV',
-    loadingTitle: 'Зареждане на AETERNA COSMOS',
-    loadingSub: 'Стрийминг на 1.85 млн. реални ESA Gaia DR4 звезди към WebGL2 GPU…',
+    noConfirmedPlanets: '0 потвърдени екзопланети в NASA Archive · Само реална звездна астрометрия (без измислени планети)',
+    loadingTitle: 'Зареждане на AETERNA COSMOS · 8K ULTRA-HD',
+    loadingSub: 'Стрийминг на 1.85 млн. реални ESA Gaia DR4 звезди и 8K NASA карти към WebGL2 GPU…',
     close: 'Затвори',
   },
 } as const;
-

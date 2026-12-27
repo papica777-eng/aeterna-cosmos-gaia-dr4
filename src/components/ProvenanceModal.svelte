@@ -50,8 +50,15 @@
           (Exact SU(2) Meissner γ = 0.23753295796592, Δ_LQG = 1.35056×10⁻⁶⁹ m²).
         </p>
         <p>
+          <strong>100% Real-Data-Only Policy (v3.0):</strong> Zero fictional or procedural exoplanets are ever
+          invented. Confirmed exoplanets are rendered exclusively from the peer-reviewed NASA Exoplanet Archive
+          (Proxima Centauri d/b, TRAPPIST-1 b–h, 55 Cancri e/b/c/f/d, LHS 1140 c/b) using real radii, periods, and
+          equilibrium temperatures. All Solar System textures are true 8K Ultra-HD (8192×4096) NASA/ESA maps with
+          deterministic Rust Sobel normal relief.
+        </p>
+        <p>
           <strong>Stack:</strong> Astro 5 + Svelte 5 Runes + Modular SCSS + Rust/WASM (`wasm32-unknown-unknown`) +
-          WebGL2 Three.js Custom GLSL Shaders + ACES Filmic Bloom.
+          WebGL2 4× MSAA Half-Float Composer + 16× Anisotropy + ACES Filmic Bloom.
         </p>
       </div>
     </div>

@@ -1,4 +1,5 @@
-// Photorealistic 3D Volumetric Boiling Stellar Photosphere, Optical Corona & Procedural Exoplanets
+// AETERNA COSMOS v3.0 — Real Gaia DR4 Stellar Photosphere, Optical Corona & Physics-Driven Confirmed Exoplanet Shaders
+// ZERO fake alien city lights — confirmed NASA exoplanet appearance strictly driven by real NASA T_eq & gas/rocky class.
 
 export const STAR_SURFACE_VERTEX = /* glsl */ `
 varying vec3 vObjPos;
@@ -82,12 +83,15 @@ void main() {
   float limb = 0.24 + 0.76 * pow(mu, 0.52);
   float rimFlare = pow(1.0 - mu, 3.2) * (0.45 + 0.55 * gran);
 
-  vec3 darkPlasma = uBaseColor * vec3(0.38, 0.22, 0.14);
-  vec3 hotPlasma = mix(uBaseColor * 1.28, vec3(1.0, 0.99, 0.96), 0.58);
+  float hotBlue = smoothstep(0.58, 0.90, uBaseColor.b);
+  vec3 coolDark = uBaseColor * vec3(0.38, 0.22, 0.14);
+  vec3 hotDark = uBaseColor * vec3(0.56, 0.68, 0.92);
+  vec3 darkPlasma = mix(coolDark, hotDark, hotBlue);
+  vec3 hotPlasma = mix(uBaseColor * 1.28, vec3(1.0, 0.99, 0.98), 0.64);
 
-  vec3 col = mix(darkPlasma, uBaseColor * 1.12, smoothstep(0.28, 0.74, gran));
-  col = mix(col, hotPlasma, facula * 0.78);
-  col = mix(col, darkPlasma * 0.28, sunspot * 0.78);
+  vec3 col = mix(darkPlasma, uBaseColor * 1.14, smoothstep(0.26, 0.74, gran));
+  col = mix(col, hotPlasma, facula * 0.80);
+  col = mix(col, darkPlasma * mix(0.28, 0.68, hotBlue), sunspot * (0.76 - hotBlue * 0.42));
 
   col = col * limb + uBaseColor * rimFlare * 0.85;
   gl_FragColor = vec4(col, 1.0);
@@ -102,7 +106,7 @@ void main() {
 }
 `;
 
-// Camera-facing additive optical corona + radial plasma streamers + IMAX anamorphic lens flare (ZERO hard edge!)
+// Camera-facing additive optical corona + radial plasma streamers + subtle anamorphic flare
 export const STAR_CORONA_FRAGMENT = /* glsl */ `
 precision highp float;
 
@@ -137,14 +141,11 @@ void main() {
   float edge = pow(max(0.0, 1.0 - r), 2.4);
   float ang = atan(p.y, p.x);
 
-  // Animated radial coronal plasma streamers
   float rays = 0.68 + 0.32 * noise2(vec2(ang * 7.0, r * 3.2 - uTime * 0.25))
              + 0.22 * noise2(vec2(ang * 15.0 + 3.1, r * 5.0 - uTime * 0.42));
 
   float innerGlow = exp(-r * 5.4) * 1.35;
   float outerCorona = exp(-r * 2.8) * rays * 0.46;
-
-  // Subtle cinema anamorphic horizontal optical streak
   float streak = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 2.4) * 0.48;
 
   float total = (innerGlow + outerCorona + streak) * edge * uIntensity;
@@ -167,7 +168,9 @@ void main() {
 }
 `;
 
-// 4-Archetype Photorealistic Procedural 3D Exoplanet Shader (0=Lava, 1=Habitable Ocean, 2=Gas Giant, 3=Cryo-Ice)
+// Physics-Driven NASA Confirmed Exoplanet Shader
+// Driven strictly by real NASA equilibrium temperature uTeqK (Kelvin) and uIsGasGiant (0 or 1).
+// ZERO fictional city lights or invented biospheres.
 export const EXOPLANET_FRAGMENT = /* glsl */ `
 precision highp float;
 
@@ -175,7 +178,8 @@ uniform vec3 uStarPos;
 uniform vec3 uStarColor;
 uniform float uTime;
 uniform float uSeed;
-uniform float uArchetype;
+uniform float uTeqK;
+uniform float uIsGasGiant;
 
 varying vec3 vObjPos;
 varying vec3 vNormalWorld;
@@ -225,56 +229,76 @@ void main() {
   float day = smoothstep(-0.14, 0.22, ndotl);
   float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
 
-  vec3 p = vObjPos * 3.2 + vec3(uSeed * 17.3);
-  vec3 surf = vec3(0.5);
+  vec3 p = vObjPos * 3.4 + vec3(uSeed * 17.3);
+  vec3 surf = vec3(0.45);
   vec3 emissive = vec3(0.0);
-  vec3 atmoCol = vec3(0.3, 0.65, 1.0);
+  vec3 atmoCol = vec3(0.32, 0.58, 0.92);
+  float atmoStrength = 0.45;
   float specMask = 0.0;
 
-  if (uArchetype < 0.5) {
-    // 0: Scorched Magma / Lava World
-    float h = fbm3(p * 1.4);
-    float cracks = smoothstep(0.54, 0.44, abs(fbm3(p * 2.6) - 0.5) * 2.0);
-    surf = mix(vec3(0.09, 0.07, 0.07), vec3(0.24, 0.16, 0.13), h);
-    emissive = vec3(1.4, 0.34, 0.05) * pow(cracks, 2.2) * (0.65 + 0.35 * sin(uTime * 1.4 + h * 10.0));
-    atmoCol = vec3(1.0, 0.42, 0.15);
-  } else if (uArchetype < 1.5) {
-    // 1: Habitable Ocean / Terrestrial World
-    float cont = fbm3(p * 1.15);
-    float detail = fbm3(p * 3.8);
-    float ocean = smoothstep(0.50, 0.46, cont);
-    vec3 landCol = mix(vec3(0.14, 0.36, 0.16), vec3(0.58, 0.48, 0.32), smoothstep(0.52, 0.72, cont + detail * 0.2));
-    landCol = mix(landCol, vec3(0.92, 0.94, 0.98), smoothstep(0.74, 0.88, abs(vObjPos.y) + detail * 0.15));
-    vec3 seaCol = mix(vec3(0.03, 0.12, 0.28), vec3(0.06, 0.28, 0.48), detail);
-    surf = mix(landCol, seaCol, ocean);
-    float clouds = smoothstep(0.52, 0.74, fbm3(vObjPos * 4.0 + vec3(uTime * 0.03, uSeed * 5.0, 0.0)));
-    surf = mix(surf, vec3(0.96, 0.98, 1.0), clouds * 0.72);
-    specMask = ocean * (1.0 - clouds * 0.8);
-    atmoCol = vec3(0.26, 0.62, 1.0);
-  } else if (uArchetype < 2.5) {
-    // 2: Turbulent Banded Gas Giant
-    float turb = fbm3(p * 1.6 + vec3(uTime * 0.02, 0.0, 0.0));
-    float lat = vObjPos.y * 9.0 + turb * 2.4;
+  if (uIsGasGiant > 0.5) {
+    // Confirmed Gas Giant: banded atmosphere parameterized by NASA T_eq (Sudarsky class)
+    float turb = fbm3(p * 1.6 + vec3(uTime * 0.015, 0.0, 0.0));
+    float lat = vObjPos.y * 9.5 + turb * 2.2;
     float bands = 0.5 + 0.5 * sin(lat);
-    vec3 b1 = mix(vec3(0.76, 0.58, 0.42), vec3(0.54, 0.66, 0.82), fract(uSeed * 3.7));
-    vec3 b2 = mix(vec3(0.32, 0.22, 0.18), vec3(0.18, 0.28, 0.44), fract(uSeed * 3.7));
-    surf = mix(b2, b1, bands) * (0.85 + 0.3 * turb);
-    atmoCol = mix(vec3(0.88, 0.72, 0.48), vec3(0.45, 0.72, 1.0), fract(uSeed * 3.7));
+    float hotFactor = clamp((uTeqK - 120.0) / 650.0, 0.0, 1.0);
+    vec3 cold1 = vec3(0.56, 0.72, 0.88);
+    vec3 cold2 = vec3(0.24, 0.36, 0.54);
+    vec3 warm1 = vec3(0.84, 0.68, 0.48);
+    vec3 warm2 = vec3(0.42, 0.28, 0.20);
+    vec3 b1 = mix(cold1, warm1, hotFactor);
+    vec3 b2 = mix(cold2, warm2, hotFactor);
+    surf = mix(b2, b1, bands) * (0.86 + 0.28 * turb);
+    atmoCol = mix(vec3(0.42, 0.72, 1.0), vec3(0.92, 0.74, 0.46), hotFactor);
+    atmoStrength = 0.55;
+  } else if (uTeqK >= 1000.0) {
+    // Ultra-hot molten magma super-Earth (e.g. 55 Cancri e at 1958 K, JWST 2024)
+    float h = fbm3(p * 1.5);
+    float cracks = smoothstep(0.54, 0.42, abs(fbm3(p * 2.7) - 0.5) * 2.0);
+    float dayHeat = 0.45 + 0.55 * day;
+    surf = mix(vec3(0.08, 0.06, 0.06), vec3(0.22, 0.14, 0.11), h);
+    emissive = vec3(1.55, 0.38, 0.05) * pow(cracks, 2.0) * dayHeat * (0.78 + 0.22 * sin(uTime * 1.2 + h * 8.0));
+    atmoCol = vec3(1.0, 0.44, 0.14);
+    atmoStrength = 0.62;
+  } else if (uTeqK >= 320.0) {
+    // Hot bare / arid rocky exoplanet (e.g. TRAPPIST-1 b 400 K, c 342 K, Proxima d 360 K, LHS 1140 c 422 K)
+    float rego = fbm3(p * 2.1);
+    float crater = fbm3(p * 5.2);
+    surf = mix(vec3(0.24, 0.18, 0.15), vec3(0.56, 0.44, 0.34), rego * 0.7 + crater * 0.3);
+    atmoCol = vec3(0.85, 0.56, 0.35);
+    atmoStrength = 0.14;
+  } else if (uTeqK >= 220.0) {
+    // Temperate habitable-zone rocky / icy-ocean candidate (e.g. TRAPPIST-1 d/e, Proxima b 234 K, LHS 1140 b 226 K)
+    float cont = fbm3(p * 1.2);
+    float detail = fbm3(p * 3.8);
+    float ocean = smoothstep(0.52, 0.46, cont);
+    // Ice fraction increases physically as T_eq approaches 220 K (e.g. LHS 1140 b snowball with substellar liquid eye)
+    float coldFrac = clamp((270.0 - uTeqK) / 55.0, 0.0, 1.0);
+    float iceLat = smoothstep(0.78 - coldFrac * 0.42, 0.92 - coldFrac * 0.32, abs(vObjPos.y) + detail * 0.16);
+    vec3 rockCol = mix(vec3(0.28, 0.25, 0.21), vec3(0.48, 0.42, 0.34), detail);
+    vec3 seaCol = mix(vec3(0.03, 0.14, 0.30), vec3(0.07, 0.28, 0.48), detail);
+    surf = mix(rockCol, seaCol, ocean);
+    surf = mix(surf, vec3(0.86, 0.92, 0.98), iceLat);
+    float clouds = smoothstep(0.54, 0.78, fbm3(vObjPos * 3.8 + vec3(uTime * 0.02, uSeed * 5.0, 0.0)));
+    surf = mix(surf, vec3(0.95, 0.97, 1.0), clouds * 0.58);
+    specMask = ocean * (1.0 - iceLat) * (1.0 - clouds * 0.8);
+    atmoCol = vec3(0.28, 0.62, 1.0);
+    atmoStrength = 0.64;
   } else {
-    // 3: Cryo-Ice / Sub-Neptune World
+    // Cold cryogenic ice/rock world (e.g. TRAPPIST-1 f 219 K, g 199 K, h 173 K)
     float ice = fbm3(p * 2.2);
-    float ridges = smoothstep(0.46, 0.56, abs(fbm3(p * 4.5) - 0.5) * 2.0);
-    surf = mix(vec3(0.12, 0.34, 0.52), vec3(0.78, 0.90, 0.98), ice * 0.75 + ridges * 0.25);
-    specMask = 0.45;
-    atmoCol = vec3(0.35, 0.85, 1.0);
+    float ridges = smoothstep(0.45, 0.56, abs(fbm3(p * 4.6) - 0.5) * 2.0);
+    surf = mix(vec3(0.26, 0.34, 0.44), vec3(0.80, 0.88, 0.95), ice * 0.72 + ridges * 0.28);
+    specMask = 0.28;
+    atmoCol = vec3(0.42, 0.76, 0.96);
+    atmoStrength = 0.24;
   }
 
   vec3 H = normalize(L + V);
-  float spec = pow(max(dot(N, H), 0.0), 46.0) * specMask * day * 0.55;
+  float spec = pow(max(dot(N, H), 0.0), 46.0) * specMask * day * 0.52;
   vec3 lit = surf * uStarColor * (0.04 + max(ndotl, 0.0) * 1.25) + uStarColor * spec + emissive;
-  lit += atmoCol * fresnel * (0.18 + 0.82 * day) * 0.72;
+  lit += atmoCol * fresnel * (0.18 + 0.82 * day) * atmoStrength;
 
   gl_FragColor = vec4(lit, 1.0);
 }
 `;
-
